@@ -6,6 +6,7 @@ import androidx.core.app.ActivityOptionsCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.example.william.my.basic.basic_shared.navigator.AppNavigator
 import com.example.william.my.basic.basic_shared.router.path.RouterPath
+import com.example.william.my.core.base.startup.EXTRA_STARTUP_GATE_ENABLED
 import com.example.william.my.core.base.ui.activity.BaseActivity
 
 /**
@@ -74,6 +75,7 @@ class MainActivity : BaseActivity() {
         AppNavigator.build(RouterPath.Directory_Main)
             .withOptions(options)
             .withString("param_key", "param_value")
+            .withBoolean(EXTRA_STARTUP_GATE_ENABLED, intent.getBooleanExtra(EXTRA_STARTUP_GATE_ENABLED, true))
             .navigation(this)
 
         finish()

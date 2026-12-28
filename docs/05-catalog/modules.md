@@ -606,6 +606,8 @@ Kotlin Flow 与 RxJava 操作符对照演示，两组页面分组一一对应，
 | AnchorTaskActivity | AnchorTask 启动任务编排调度（多线程并发 DAG 依赖流转、主/子线程池分派与 CountDownLatch 锚点阻塞卡点机制） |
 | BaselineProfilesActivity | Jetpack Baseline Profiles 基线配置文件（ART 运行时 AOT 预编译提速、ProfileInstaller 本地诊断写入、CUJ 关键路径规则与 ADB 测试指令） |
 | IdleHandlerActivity | IdleHandler 主线程空闲调度（单次/持续监听与延迟初始化） |
+| StartupGateActivity | 启动门控演练（Layout-Ready + 5s 超时竞速与服务门闩：allowTimeout 分级放行、CompletableDeferred 多协程唤醒与异常传播，独立会话不污染进程数据） |
+| StartupMetricsActivity | 启动耗时与门控统计（双轨模块耗时与 TTID/TTFD 里程碑：StateFlow 订阅进程级 StartupMetricsStore，展示 App/AppHilt 轨道、模块细分耗时、Layout-Ready 与 reportFullyDrawn 偏移及基准测试指引） |
 | AsyncLayoutInflaterActivity | AsyncLayoutInflater 异步布局解析与视图预加载池 |
 | LruCacheActivity | LruCache 内存缓存设计模式（Cache-Aside 回源与容量淘汰） |
 | ConcatAdapterActivity | ConcatAdapter 模块化列表组合与 ViewType 隔离刷新 |

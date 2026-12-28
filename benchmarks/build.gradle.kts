@@ -9,6 +9,8 @@ android {
     defaultConfig {
         minSdk = 28
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // 本模块不声明 productFlavors，需定向匹配 :app 的 prod flavor，否则解析 benchmarkRelease 目标 APK 时无法区分 demo / prod
+        missingDimensionStrategy("contentType", "prod")
     }
 
     targetProjectPath = ":app"

@@ -140,16 +140,17 @@ class BaselineProfilesActivity : BasicResponseActivity() {
             """
             ── Baseline Profiles 真机调试常用 ADB 指令 ──
             1. 清除当前应用的已编译 profile（重置为未优化纯 JIT 状态）：
-               adb shell cmd package compile --reset com.example.william.my
+               adb shell cmd package compile --reset com.example.william.my.application
 
             2. 强制 ART 立即使用内置 Baseline Profile 进行 AOT 编译：
-               adb shell cmd package compile -m speed-profile -f com.example.william.my
+               adb shell cmd package compile -m speed-profile -f com.example.william.my.application
 
             3. 验证应用当前的编译模式（如 filter=speed-profile 或 filter=verify）：
-               adb shell dumpsys package com.example.william.my | grep -A 1 "dexopt"
+               adb shell dumpsys package com.example.william.my.application | grep -A 1 "dexopt"
 
             4. Macrobenchmark 自动化基准测试：
-               在 benchmark 模块中编写 BaselineProfileGenerator，运行 ./gradlew :benchmark:pixel2Api31Benchmark 自动生成最新规则。
+               在 :benchmarks 模块中编写 BaselineProfileGenerator，连真机执行：
+               ./gradlew :benchmarks:connectedBenchmarkReleaseAndroidTest -PenableFlutter=false -Pandroid.testInstrumentationRunnerArguments.class=com.example.william.my.benchmarks.BaselineProfileGenerator
             """.trimIndent(),
         )
     }

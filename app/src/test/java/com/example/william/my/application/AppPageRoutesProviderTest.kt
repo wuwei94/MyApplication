@@ -11,6 +11,8 @@ import com.example.william.my.module.bluetooth.BluetoothMainActivity
 import com.example.william.my.module.compose.ComposeMainActivity
 import com.example.william.my.module.flutter.FlutterMainActivity
 import com.example.william.my.module.http.okhttp.activity.OkHttpActivity
+import com.example.william.my.module.performance.activity.StartupGateActivity
+import com.example.william.my.module.performance.activity.StartupMetricsActivity
 import com.example.william.my.module.router.custom_router.activity.CustomRouterTargetActivity
 import dagger.multibindings.StringKey
 import org.junit.Assert.assertEquals
@@ -91,7 +93,7 @@ class AppPageRoutesProviderTest {
 
     companion object {
         private const val EXPECTED_MODULE_COUNT = 38
-        private const val EXPECTED_ROUTE_COUNT = 269
+        private const val EXPECTED_ROUTE_COUNT = 271
         private const val DUPLICATE_TEST_KEY = "/test/duplicateRoute"
 
         private val expectedKeyRoutes: Map<String, Class<out Activity>> = mapOf(
@@ -101,6 +103,8 @@ class AppPageRoutesProviderTest {
             RouterPath.Bluetooth.Main to BluetoothMainActivity::class.java,
             RouterPath.Compose.Main to ComposeMainActivity::class.java,
             RouterPath.Http.OkHttp to OkHttpActivity::class.java,
+            RouterPath.Performance.StartupGate to StartupGateActivity::class.java,
+            RouterPath.Performance.StartupMetrics to StartupMetricsActivity::class.java,
             RouterPath.Router.CustomRouterTarget to CustomRouterTargetActivity::class.java,
             RouterPath.Flutter.Main to FlutterMainActivity::class.java,
         )

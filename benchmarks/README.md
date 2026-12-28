@@ -2,44 +2,63 @@
 
 ## 模块介绍
 本模块遵循 Google 官方 `Now in Android` 与 AndroidX 性能优化最佳实践，基于 **Jetpack Macrobenchmark** 与 **Baseline Profile** 体系构建：
-1. **BaselineProfileGenerator**：自动生成 `baseline-prof.txt` 基线配置文件，供应用打包时做 AOT 预编译，显著优化冷启动时间（30%+）与消除界面滑动掉帧。
-2. **StartupBenchmark**：量化评估应用冷启动性能，对比开启与未开启 Baseline Profile 下的启动耗时差异。
+1. **BaselineProfileGenerator**：自动生成 `baseline-prof.txt` 基线配置文件（含 `includeInStartupProfile = true` 启动 Profile），供应用打包时做 AOT 预编译，显著优化冷启动时间（30%+）与消除界面滑动掉帧。采集旅程覆盖「冷启动首页 → 等目录列表出现 → 点击『UI 交互』进入二级页并等列表出现 → 轻微上下滑动 → 返回首页」完整 CUJ 主路径。
+2. **StartupBenchmark**：量化评估应用冷启动性能，提供 **首屏门控开/关（`startup_gate_enabled = true/false`）× `CompilationMode.None` / `Partial`** 共 4 组对照用例。测量块在 `startActivityAndWait` 后继续用 UiAutomator 等待首页目录条目「UI 交互」出现并 `waitForIdle()`，确保窗口覆盖 `reportFullyDrawn()`，同时产出 `timeToInitialDisplayMs`（TTID）与 `timeToFullDisplayMs`（TTFD）。
 3. **ScrollBenchmark**：量化评估首页列表滚动时的帧耗时分布（`FrameTimingMetric`），对比 `CompilationMode.None` 与 `CompilationMode.Partial` 两档预编译强度，与 `StartupBenchmark` 配合定位「冷启动是否变慢」「滑动是否更卡」两类回归。
 
 ---
 
 ## 运行方式
 
-> **注意**：生成基线配置与运行基准测试需在 Android 7.0+（推荐 Android 12+，API 31+）真机或模拟器上执行。
+### 真机与环境前提
+- **设备要求**：本模块 `minSdk = 28`，需 **Android 9.0（API 28）及以上**真机或模拟器（Macrobenchmark 官方推荐真机，推荐 Android 12+ / API 31+ 以获得更稳定的时钟与编译模式控制）。
+- **连接与调试**：通过 USB 连接电脑，设备开启「开发者选项 → USB 调试」并授权本机调试；执行前可用 `adb devices` 确认设备状态为 `device`。测试期间保持屏幕解锁、关闭省电模式，避免后台高负载任务干扰数据。
+- **变体与 flavor 定向**：`:app` 含 `demo` / `prod` 两个 `contentType` flavor。本模块不声明 `productFlavors`，已在 `defaultConfig` 配置 `missingDimensionStrategy("contentType", "prod")` 定向匹配 `:app` 的 `prod` 变体，避免解析 `benchmarkRelease` 目标 APK 时出现变体二义性。
+- **被测包名自动注入**：三个基准类均从插桩参数 `androidx.benchmark.targetPackageName` 读取被测包名（并做非空校验）。Baseline Profile Gradle 插件在通过 Gradle 运行测试时会按被测 APK 的 `applicationId` **自动注入**该参数（当前 `prod` 目标包名为 `com.example.william.my.application`），无需手动传入。
+  - 若使用 `adb shell am instrument` 手动执行，需自行追加：`-e androidx.benchmark.targetPackageName com.example.william.my.application`。
+- **构建参数约定**：
+  - 统一带上 `-PenableFlutter=false`，避免本地未安装 Flutter SDK 时配置阶段失败；
+  - 使用精准变体任务 `connectedBenchmarkReleaseAndroidTest`（测 `benchmarkRelease`，混淆压缩且接近发布态）或 `connectedNonMinifiedReleaseAndroidTest`（测 `nonMinifiedRelease`，不混淆压缩，常用于对照/Profile 收集），不要用笼统的 `connectedCheck`；
+  - 通过 `-Pandroid.testInstrumentationRunnerArguments.class=<全限定类名>` 只跑指定测试类；省略该参数则运行该变体下全部基准测试。
 
 ### 1. 生成 Baseline Profile
 ```bash
-./gradlew :benchmarks:connectedCheck -Pandroid.testInstrumentationRunnerArguments.class=com.example.william.my.benchmarks.BaselineProfileGenerator
+# 方式 A：直接运行基准变体上的生成器测试（产物由 AGP 拉回 benchmarks/build/outputs/）
+./gradlew :benchmarks:connectedBenchmarkReleaseAndroidTest -PenableFlutter=false -Pandroid.testInstrumentationRunnerArguments.class=com.example.william.my.benchmarks.BaselineProfileGenerator
+
+# 方式 B：一键执行 nonMinifiedRelease 生成并收集到固定目录（插件自带任务，仅 nonMinifiedRelease 提供 collect 任务）
+./gradlew :benchmarks:collectNonMinifiedReleaseBaselineProfile -PenableFlutter=false -Pandroid.testInstrumentationRunnerArguments.class=com.example.william.my.benchmarks.BaselineProfileGenerator
 ```
 
-### 2. 执行冷启动性能对比测试
+**Profile 产物落盘与合入路径**：
+- **方式 A（`connected*AndroidTest`）**：`BaselineProfileRule.collect` 在设备端生成的 `*-baseline-prof.txt`（以及启动 Profile 规则文件）与测试结果一起由 AGP / UTP 拉回到 `benchmarks/build/outputs/` 目录下（如 `benchmarks/build/outputs/androidTest-results/connected/<variant>/` 一带及设备额外输出目录）。
+- **方式 B（`collectNonMinifiedReleaseBaselineProfile`）**：插件自动运行测试并汇总规则，输出到 `benchmarks/build/intermediates/baselineprofiles/` 下的 `baseline-prof.txt`（及启动 Profile 文件）。
+- **让 Release 包默认携带 Profile 的方法**：将生成的基线规则合入 `app/src/main/generated/baselineProfiles/baseline-prof.txt`（consumer 插件默认读取 `src/<variant>/generated/baselineProfiles/` 目录），或在 `app` 的 `dependencies` 中自行接线 `baselineProfile(project(":benchmarks"))` 后打包 Release。当前工程未默认声明 `baselineProfile` 依赖，也未预置 `baseline-prof.txt` 文件，按需选择上述方式合入即可。
+
+### 2. 执行冷启动性能对比测试（门控开关 × 预编译档位）
 ```bash
-./gradlew :benchmarks:connectedCheck -Pandroid.testInstrumentationRunnerArguments.class=com.example.william.my.benchmarks.StartupBenchmark
+./gradlew :benchmarks:connectedBenchmarkReleaseAndroidTest -PenableFlutter=false -Pandroid.testInstrumentationRunnerArguments.class=com.example.william.my.benchmarks.StartupBenchmark
 ```
 
 ### 3. 执行列表滚动帧耗时基准测试
 ```bash
-./gradlew :benchmarks:connectedCheck -Pandroid.testInstrumentationRunnerArguments.class=com.example.william.my.benchmarks.ScrollBenchmark
+./gradlew :benchmarks:connectedBenchmarkReleaseAndroidTest -PenableFlutter=false -Pandroid.testInstrumentationRunnerArguments.class=com.example.william.my.benchmarks.ScrollBenchmark
 ```
 
-> 上述命令每次只跑指定类，跑全部基准可省略 `-Pandroid.testInstrumentationRunnerArguments.class=...`。
+### 4. 非混淆变体对照运行
+将上述命令中的 `connectedBenchmarkReleaseAndroidTest` 替换为 `connectedNonMinifiedReleaseAndroidTest` 即可在 `nonMinifiedRelease` 变体上执行同名测试。
 
 ## 报告生成
 
-基准测试结束后，`Macrobenchmark` 会把原始数据写入 `benchmarks/build/outputs/connected_check/<device>/benchmarkData.json`。直接打开 JSON 难以阅读，可用 `tools/benchmark-report.py` 汇总成 Markdown 报告。
+基准测试结束后，`Macrobenchmark` 会把原始数据写入 `benchmarks/build/outputs/` 下的测试结果目录（如 `androidTest-results/connected/<variant>/...`）中的 `benchmarkData.json`（AGP 9 / UTP 架构下不再固定输出到旧的 `connected_check` 目录）。直接打开 JSON 难以阅读，可用 `tools/benchmark-report.py` 汇总成 Markdown 报告——脚本默认按 `**/build/outputs/**/benchmarkData.json` 递归扫描，直接运行即可自动找到结果。
 
 ### 基本用法
 ```bash
-# 1. 按项目默认 glob 自动检索全部 benchmarkData.json
+# 1. 按项目默认 glob 自动检索全部 benchmarkData.json（推荐，跑完基准后直接执行）
 ./tools/benchmark-report.py
 
-# 2. 显式指定目录或文件
-./tools/benchmark-report.py benchmarks/build/outputs/connected_check
+# 2. 显式指定目录或文件（如指定某次变体结果目录）
+./tools/benchmark-report.py benchmarks/build/outputs/androidTest-results
 ./tools/benchmark-report.py path/to/run1/benchmarkData.json path/to/run2/benchmarkData.json
 
 # 3. 输出到文件（推荐 PR 场景，附在 CI 产物里）
@@ -48,7 +67,7 @@
 
 ### 报告结构
 - 按 `className`（基准测试类）分组；
-- 每组内按 `params`（`compilationMode`/`iterations`/`startupMode`/`targetPackage`）再分小节；
+- 每组内按 `params`（`compilationMode`/`iterations`/`startupMode`/`targetPackage` 及自定义参数）再分小节；
 - 每个基准按 `metrics` 字段展开，统计值字段优先级：`minimum → median → mean → stdDev → p50/p90/p95/p99 → maximum`；
 - 顶部列出数据来源（运行目录相对项目根的路径），便于交叉对比不同设备/不同 PR 的结果。
 

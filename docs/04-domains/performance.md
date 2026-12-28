@@ -107,7 +107,7 @@
    - 使用 Jetpack `androidx.startup`（App Startup）将多个 SDK 的初始化聚合至单一 `InitializationProvider`，消除多 Provider 的 IPC/Binder 启动开销；
    - 依据 `dependencies()` 拓扑排序在主线程自动按序拉起轻量级组件；
    - 支持通过 `AppInitializer.initializeComponent` 进行手动按需延迟加载。
-   - **示例源码**：[`AppStartupActivity.kt`](../../modules/module_performance/src/main/java/com/example/william/my/module/performance/activity/AppStartupActivity.kt)（路由：`/Performance/Startup`）
+   - **示例源码**：[`AppStartupActivity.kt`](../../modules/module_performance/src/main/java/com/example/william/my/module/performance/activity/AppStartupActivity.kt)（路由：`/Performance/AppStartup`）
 2. **多线程并发 DAG 编排与锚点卡点（AnchorTask）**：
    - 大型 App 启动涉及数十个 SDK，纯主线程串行初始化会导致首屏严重卡顿；
    - 构建有向无环图（DAG），利用入度计数在依赖就绪后自动将任务分发至后台线程池并发执行；
@@ -117,6 +117,12 @@
    - 依赖主界面的次要 SDK 放入 `IdleHandler.queueIdle()` 在主线程 MessageQueue 空闲时触发延迟执行。
    - **示例源码**：[`IdleHandlerActivity.kt`](../../modules/module_performance/src/main/java/com/example/william/my/module/performance/activity/IdleHandlerActivity.kt)（路由：`/Performance/IdleHandler`）
 4. **视觉障眼法**：配置 WindowBackground 占位主题（Splash Theme），消除启动白屏/黑屏等待感。
+5. **首屏内容布局门控与异步服务门闩（StartupOrchestrator / StartupServiceLatch）**：
+   - 内核位于 `basic_lib` 的 `core/base/startup/` 包，手动轨 `App` 与 Hilt 轨 `AppHilt` 双轨 100% 对等接入同一进程级 `StartupOrchestrator` 与 `StartupMetricsStore`（`StateFlow` SSOT），各自记录模块初始化细分耗时并登记同一组轻量延后门控示例任务（1 个 `allowTimeout = true` 必要任务 + 1 个 `allowTimeout = false` 可选预热任务）；
+   - **首屏 Layout-Ready 与 5s 超时竞速**：默认开启门控（`EXTRA_STARTUP_GATE_ENABLED = true`），`DirectoryActivity` 通过 `FragmentLifecycleCallbacks` + 一次性 `doOnNextLayout` + `view.post` + `Lifecycle.State.STARTED` 在首屏列表真实布局完成后幂等触发 `onContentLaidOut()` 取消 5s 超时并放行全部任务，紧邻调用 `reportFullyDrawn()` 记录 TTFD 里程碑；
+   - **超时降级与对照组直通**：5s 超时先到时进入 `TIMED_OUT`，仅放行 `allowTimeout = true` 的必要任务，可选预热继续等首屏升级 `CONTENT_LAID_OUT` 后放行；Benchmark 传入 `EXTRA_STARTUP_GATE_ENABLED = false` 时走 `releaseWithoutGate()` 立即放行全部任务，仍照常记录布局与 `reportFullyDrawn` 里程碑；
+   - **`CompletableDeferred` 服务门闩**：`StartupServiceLatch` 提供纯挂起 `await()`、`complete()` 多协程同时唤醒、`completeExceptionally()` 异常广播与单等待者取消隔离能力；
+   - **示例源码**：[`StartupGateActivity.kt`](../../modules/module_performance/src/main/java/com/example/william/my/module/performance/activity/StartupGateActivity.kt)（路由：`/Performance/StartupGate`）、[`StartupMetricsActivity.kt`](../../modules/module_performance/src/main/java/com/example/william/my/module/performance/activity/StartupMetricsActivity.kt)（路由：`/Performance/StartupMetrics`）
 
 ---
 
@@ -154,11 +160,13 @@
 
 | 演示功能 | 对应 Activity | 路由路径 | 核心演示与写法内容 |
 |---------|--------------|---------|-------------------|
-| **ContentProvider 聚合启动** | [`AppStartupActivity`](../../modules/module_performance/src/main/java/com/example/william/my/module/performance/activity/AppStartupActivity.kt) | `/Performance/Startup` | Jetpack App Startup 的 `InitializationProvider` 单 Provider 聚合与拓扑排序 |
+| **ContentProvider 聚合启动** | [`AppStartupActivity`](../../modules/module_performance/src/main/java/com/example/william/my/module/performance/activity/AppStartupActivity.kt) | `/Performance/AppStartup` | Jetpack App Startup 的 `InitializationProvider` 单 Provider 聚合与拓扑排序 |
 | **DAG 并发编排与锚点卡点** | [`AnchorTaskActivity`](../../modules/module_performance/src/main/java/com/example/william/my/module/performance/activity/AnchorTaskActivity.kt) | `/Performance/AnchorTask` | 多线程并发 DAG 启动编排、入度解算与 `CountDownLatch` 锚点卡点等待 |
 | **列表局部差量刷新** | [`DiffUtilActivity`](../../modules/module_performance/src/main/java/com/example/william/my/module/performance/activity/DiffUtilActivity.kt) | `/Performance/DiffUtil` | `DiffUtil.Callback` 差量计算、定向更新与 Payload 细粒度局部刷新写法 |
 | **多级内存缓存设计** | [`LruCacheActivity`](../../modules/module_performance/src/main/java/com/example/william/my/module/performance/activity/LruCacheActivity.kt) | `/Performance/LruCache` | Cache-Aside 回源读取模式、容量超出自动淘汰与 `entryRemoved` 监听 |
 | **主线程空闲调度** | [`IdleHandlerActivity`](../../modules/module_performance/src/main/java/com/example/william/my/module/performance/activity/IdleHandlerActivity.kt) | `/Performance/IdleHandler` | `IdleHandler` 单次/持续空闲监听、生命周期注销与次要任务延迟初始化 |
+| **首屏门控与服务门闩** | [`StartupGateActivity`](../../modules/module_performance/src/main/java/com/example/william/my/module/performance/activity/StartupGateActivity.kt) | `/Performance/StartupGate` | Layout-Ready 与 5s 超时竞速、`allowTimeout` 分级放行、`CompletableDeferred` 服务门闩多协程唤醒/异常传播/取消隔离 |
+| **双轨启动耗时统计** | [`StartupMetricsActivity`](../../modules/module_performance/src/main/java/com/example/william/my/module/performance/activity/StartupMetricsActivity.kt) | `/Performance/StartupMetrics` | 订阅进程级 `StateFlow` 展示 App/AppHilt 双轨模块细分耗时、Layout-Ready 与 `reportFullyDrawn` 偏移及基准指引 |
 | **异步布局解析预加载** | [`AsyncLayoutInflaterActivity`](../../modules/module_performance/src/main/java/com/example/william/my/module/performance/activity/AsyncLayoutInflaterActivity.kt) | `/Performance/AsyncLayoutInflater` | `AsyncLayoutInflater` 后台异步解析 XML、主线程回调挂载与视图预加载池模式 |
 | **跨列表共享视图池** | [`RecycledViewPoolActivity`](../../modules/module_performance/src/main/java/com/example/william/my/module/performance/activity/RecycledViewPoolActivity.kt) | `/Performance/RecycledViewPool` | `RecycledViewPool` 跨 Tab/嵌套列表共用 ViewHolder 缓存池与容量扩容 |
 | **多模块列表拼装与隔离** | [`ConcatAdapterActivity`](../../modules/module_performance/src/main/java/com/example/william/my/module/performance/activity/ConcatAdapterActivity.kt) | `/Performance/ConcatAdapter` | `ConcatAdapter` 多 Adapter 拼装、`isolateViewTypes` 类型隔离与单模块独立局部刷新 |
@@ -192,21 +200,46 @@ android {
 
 #### 两大核心基准测试
 1. **启动性能基准（`StartupBenchmark`）`【已落地】`**：
-   对比 `CompilationMode.None()`（无优化冷启动）与 `CompilationMode.Partial()`（加载 Baseline Profile）下的精确耗时分布：
+   提供「首屏门控开（`EXTRA_STARTUP_GATE_ENABLED = true`）/ 关（`false`）」×「`CompilationMode.None()`（无优化冷启动）/ `Partial()`（加载 Baseline Profile）」共 4 组对照用例（每组 5 次冷启动迭代）。被测包名统一从插桩参数 `androidx.benchmark.targetPackageName` 读取（由 Baseline Profile Gradle 插件按被测 APK 自动注入，手动 `am instrument` 时需自行 `-e` 传入）。由于 `startActivityAndWait` 底层走 `am start -W` 只等首帧系统启动完成，测量块内继续用 UiAutomator 等待首页目录条目「UI 交互」出现并 `waitForIdle()`，确保测量窗口覆盖 `reportFullyDrawn()`，同时产出 `timeToInitialDisplayMs`（TTID）与 `timeToFullDisplayMs`（TTFD）：
    ```kotlin
    benchmarkRule.measureRepeated(
-       packageName = "com.example.william.my.application",
+       packageName = targetPackageName(), // InstrumentationRegistry.getArguments().getString("androidx.benchmark.targetPackageName")
        metrics = listOf(StartupTimingMetric()),
        compilationMode = compilationMode,
        iterations = 5,
        startupMode = StartupMode.COLD,
    ) {
+       val uiDevice = device
        pressHome()
-       startActivityAndWait()
+       startActivityAndWait { intent ->
+           intent.putExtra("startup_gate_enabled", gateEnabled)
+       }
+       checkNotNull(uiDevice.wait(Until.findObject(By.text("UI 交互")), 10_000L))
+       uiDevice.waitForIdle()
    }
    ```
 2. **列表滑动基准（`ScrollBenchmark`）`【已落地】`**：
-   通过 UI Automator 模拟列表连续快速滑动，测量 `FrameTimingMetric`，输出 50th、90th、99th 百分位帧耗时与掉帧比例。
+   通过 UI Automator 模拟列表连续快速滑动，测量 `FrameTimingMetric`，输出 50th、90th、99th 百分位帧耗时与掉帧比例。被测包名同样统一改为读取注入的 `targetPackageName`（滑动逻辑保持不变）。
+
+#### 真机精准执行命令（连接真机并开启 USB 调试）
+- `:benchmarks` 在 `defaultConfig` 配置了 `missingDimensionStrategy("contentType", "prod")`，定向匹配 `:app` 的 `prod` flavor（`prodBenchmarkRelease` / `prodNonMinifiedRelease`），避免不声明 flavor 时解析目标 APK 出现 `demo`/`prod` 二义性；所有命令统一带 `-PenableFlutter=false`，并用 `-Pandroid.testInstrumentationRunnerArguments.class=...` 精准指定测试类。
+- **门控开/关冷启动对照（`benchmarkRelease` 变体）**：
+  ```bash
+  ./gradlew :benchmarks:connectedBenchmarkReleaseAndroidTest -PenableFlutter=false -Pandroid.testInstrumentationRunnerArguments.class=com.example.william.my.benchmarks.StartupBenchmark
+  ```
+- **列表滑动对照（`benchmarkRelease` 变体）**：
+  ```bash
+  ./gradlew :benchmarks:connectedBenchmarkReleaseAndroidTest -PenableFlutter=false -Pandroid.testInstrumentationRunnerArguments.class=com.example.william.my.benchmarks.ScrollBenchmark
+  ```
+- **Baseline Profile 采集（`benchmarkRelease` 变体，产物拉回 `benchmarks/build/outputs/`）**：
+  ```bash
+  ./gradlew :benchmarks:connectedBenchmarkReleaseAndroidTest -PenableFlutter=false -Pandroid.testInstrumentationRunnerArguments.class=com.example.william.my.benchmarks.BaselineProfileGenerator
+  ```
+- **Baseline Profile 一键收集（`nonMinifiedRelease` 变体，插件自动执行并汇总到 `benchmarks/build/intermediates/baselineprofiles/`；非混淆对照也可直接用 `connectedNonMinifiedReleaseAndroidTest` 跑任意基准类）**：
+  ```bash
+  ./gradlew :benchmarks:collectNonMinifiedReleaseBaselineProfile -PenableFlutter=false -Pandroid.testInstrumentationRunnerArguments.class=com.example.william.my.benchmarks.BaselineProfileGenerator
+  ```
+- **Baseline Profile 生效与报告汇总**：将主规则合入 `app/src/main/generated/baselineProfiles/baseline-prof.txt`（consumer 插件默认读取 `generated/baselineProfiles` 目录）后重新打包 Release 即可随包生效；跑完基准后执行 `./tools/benchmark-report.py`（默认递归扫描 `**/build/outputs/**/benchmarkData.json`）即可汇总生成可读 Markdown 报告。
 
 ### 2. JankStats 运行时掉帧监控闭环 【部分落地】
 

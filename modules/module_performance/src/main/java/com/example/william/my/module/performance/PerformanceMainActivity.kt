@@ -21,6 +21,8 @@ class PerformanceMainActivity : RouterRecyclerActivity() {
         routerItems.add(RouterItem("AnchorTask（多线程并发 DAG 编排与主线程锚点等待）", RouterPath.Performance.AnchorTask))
         routerItems.add(RouterItem("Baseline Profiles（ART 预编译 AOT 加速与 ProfileInstaller）", RouterPath.Performance.BaselineProfiles))
         routerItems.add(RouterItem("IdleHandler 空闲调度（主线程延迟初始化）", RouterPath.Performance.IdleHandler))
+        routerItems.add(RouterItem("启动门控演练（Layout-Ready + 5s 超时竞速与服务门闩）", RouterPath.Performance.StartupGate))
+        routerItems.add(RouterItem("启动耗时与门控统计（双轨模块耗时与 TTID/TTFD 里程碑）", RouterPath.Performance.StartupMetrics))
 
         routerItems.add(RouterItem("", ""))
 

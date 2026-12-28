@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.res.Configuration
 import android.os.Process
 import com.blankj.utilcode.util.Utils
+import com.example.william.my.core.base.startup.StartupOrchestrator
+import com.example.william.my.core.base.startup.StartupTaskPhase
 import java.util.concurrent.Executors
 
 /**
@@ -45,19 +47,33 @@ abstract class BaseApp : Application() {
     }
 
     private fun modulesApplicationInit() {
+        val store = StartupOrchestrator.sharedMetricsStore
         // Module类的APP初始化
         for (app in appInitList) {
-            app.init()
+            store.measureSync(
+                moduleTag = app.javaClass.simpleName,
+                taskName = "init()",
+                phase = StartupTaskPhase.MODULE_INIT,
+            ) {
+                app.init()
+            }
         }
     }
 
     private fun modulesApplicationInitAsync() {
         Executors.newSingleThreadExecutor().execute {
+            val store = StartupOrchestrator.sharedMetricsStore
             // 设置线程的优先级，不与主线程抢资源
             Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
             // Module类的APP初始化异步
             for (app in appInitList) {
-                app.initAsync()
+                store.measureSync(
+                    moduleTag = app.javaClass.simpleName,
+                    taskName = "initAsync()",
+                    phase = StartupTaskPhase.MODULE_ASYNC,
+                ) {
+                    app.initAsync()
+                }
             }
         }
     }

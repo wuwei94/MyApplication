@@ -2,7 +2,9 @@ package com.example.william.my.application.app
 
 import android.app.Activity
 import android.app.Application
+import android.os.Process
 import androidx.work.Configuration
+import com.example.william.my.application.app.App.Companion.registerCommonDeferredGateTasks
 import com.example.william.my.basic.basic_shared.navigator.AppPageRegistry
 import com.example.william.my.basic.basic_shared.navigator.PageInterceptor
 import com.example.william.my.basic.basic_sync.work.SyncWorkerFactory
@@ -13,6 +15,8 @@ import com.example.william.my.core.base.app.hilt.qualifier.BaseInit
 import com.example.william.my.core.base.app.hilt.qualifier.EventInit
 import com.example.william.my.core.base.app.hilt.qualifier.FlutterInit
 import com.example.william.my.core.base.app.hilt.qualifier.WidgetThirdpartyInit
+import com.example.william.my.core.base.startup.StartupOrchestrator
+import com.example.william.my.core.base.startup.StartupTaskPhase
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 
@@ -69,17 +73,55 @@ class AppHilt :
     override fun onCreate() {
         super.onCreate()
 
-        AppPageRegistry.registerAll(pageRoutes)
-        pageInterceptors.forEach(AppPageRegistry::addInterceptor)
+        val orchestrator = StartupOrchestrator.shared
+        val store = orchestrator.metricsStore
+        store.resetForTrack(
+            trackName = App.TRACK_APP_HILT,
+            gateEnabled = true,
+            processStartMs = Process.getStartElapsedRealtime(),
+        )
+        orchestrator.start()
+        registerCommonDeferredGateTasks(orchestrator)
 
-        baseInit.init(this)
+        store.measureSync(
+            moduleTag = App.TRACK_APP_HILT,
+            taskName = "AppPageRegistry.registerAll",
+            phase = StartupTaskPhase.ROUTE_REGISTER,
+        ) {
+            AppPageRegistry.registerAll(pageRoutes)
+        }
+        store.measureSync(
+            moduleTag = App.TRACK_APP_HILT,
+            taskName = "AppPageRegistry.addInterceptor",
+            phase = StartupTaskPhase.ROUTE_REGISTER,
+        ) {
+            pageInterceptors.forEach(AppPageRegistry::addInterceptor)
+        }
 
-        appInit.init(this)
+        measureIAppInit("baseInit", baseInit)
 
-        eventInit.init(this)
-        archInit.init(this)
-        widgetThirdpartyInit.init(this)
+        measureIAppInit("appInit", appInit)
 
-        flutterInit.init(this) // FlutterEngine
+        measureIAppInit("eventInit", eventInit)
+        measureIAppInit("archInit", archInit)
+        measureIAppInit("widgetThirdpartyInit", widgetThirdpartyInit)
+
+        store.measureSync(
+            moduleTag = flutterInit.javaClass.simpleName,
+            taskName = "flutterInit.init()",
+            phase = StartupTaskPhase.MODULE_INIT,
+        ) {
+            flutterInit.init(this) // FlutterEngine
+        }
+    }
+
+    private fun measureIAppInit(tag: String, init: IAppInit) {
+        StartupOrchestrator.sharedMetricsStore.measureSync(
+            moduleTag = init.javaClass.simpleName,
+            taskName = "$tag.init()",
+            phase = StartupTaskPhase.MODULE_INIT,
+        ) {
+            init.init(this)
+        }
     }
 }

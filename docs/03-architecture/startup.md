@@ -190,10 +190,23 @@ modules/module_performance/
     ├── ContentProviderActivity.kt       # 演示 ContentProvider 启动时序与多 Provider 耗时分析
     ├── AppStartupActivity.kt               # 演示 Jetpack App Startup 的 InitializationProvider 聚合与拓扑排序
     ├── AnchorTaskActivity.kt            # 演示 AnchorTask 串行基准 vs DAG 并发锚点等待 (卡点放行)
-    └── IdleHandlerActivity.kt           # 演示 IdleHandler 主线程空闲延迟调度
+    ├── IdleHandlerActivity.kt           # 演示 IdleHandler 主线程空闲延迟调度
+    ├── StartupGateActivity.kt           # 演示 Layout-Ready 与 5s 超时竞速门控、CompletableDeferred 服务门闩
+    └── StartupMetricsActivity.kt        # 演示 App / AppHilt 双轨模块耗时统计与 TTID/TTFD 里程碑看板
 ```
 
 - **ContentProvider 启动源码**：查阅 [`ContentProviderActivity.kt`](../../modules/module_performance/src/main/java/com/example/william/my/module/performance/activity/ContentProviderActivity.kt)（路由：`/Performance/ContentProvider`）
-- **App Startup 实战源码**：查阅 [`AppStartupActivity.kt`](../../modules/module_performance/src/main/java/com/example/william/my/module/performance/activity/AppStartupActivity.kt)（路由：`/Performance/Startup`）
+- **App Startup 实战源码**：查阅 [`AppStartupActivity.kt`](../../modules/module_performance/src/main/java/com/example/william/my/module/performance/activity/AppStartupActivity.kt)（路由：`/Performance/AppStartup`）
 - **AnchorTask 调度源码**：查阅 [`AnchorTaskActivity.kt`](../../modules/module_performance/src/main/java/com/example/william/my/module/performance/activity/AnchorTaskActivity.kt)（路由：`/Performance/AnchorTask`）
 - **IdleHandler 调度源码**：查阅 [`IdleHandlerActivity.kt`](../../modules/module_performance/src/main/java/com/example/william/my/module/performance/activity/IdleHandlerActivity.kt)（路由：`/Performance/IdleHandler`）
+- **启动门控演练源码**：查阅 [`StartupGateActivity.kt`](../../modules/module_performance/src/main/java/com/example/william/my/module/performance/activity/StartupGateActivity.kt)（路由：`/Performance/StartupGate`）
+- **双轨启动耗时统计源码**：查阅 [`StartupMetricsActivity.kt`](../../modules/module_performance/src/main/java/com/example/william/my/module/performance/activity/StartupMetricsActivity.kt)（路由：`/Performance/StartupMetrics`）
+
+### 双轨冷启动门控与 TTFD 衔接（`basic_lib` 内核）
+
+启动门控与统计内核位于 `basic/basic_lib/src/main/java/com/example/william/my/core/base/startup/`，手动轨 `App` 与 Hilt 轨 `AppHilt` 完整保留各自结构并 100% 对等接入同一套进程级单例：
+
+- **统一内核与双轨对等**：两轨在 `initApp()` 中调用 `StartupOrchestrator.shared.start()` 与 `resetForTrack("App" / "AppHilt")`，注册同一组公共延后门控示例任务（1 个 `allowTimeout = true` 必要任务 + 1 个 `allowTimeout = false` 可选预热任务），并通过 `StartupMetricsStore.measureSync` 分别采集 `BaseAppInit` 子类循环或 `IAppInit` 六项实现、路由/拦截器注册及 `initCrash`/`initEventBus` 的真实耗时与线程名。
+- **首屏 Layout-Ready 与 5s 超时竞速**：`DirectoryActivity` 读取 `EXTRA_STARTUP_GATE_ENABLED`（默认 `true`）并透传门控开关；在列表 Fragment `onViewCreated` 后通过一次性 `doOnNextLayout` + `view.post` + `Lifecycle.State.STARTED` 保护，在首屏真实布局完成且可见时先记 `layoutReadyOffsetMs`、触发 `onContentLaidOut()` 取消 5s 超时并放行全部排队任务，紧邻调用 `reportFullyDrawn()` 并记录 `fullyDrawnOffsetMs`（TTFD 里程碑）。
+- **超时降级与对照组放行**：若 5s 内首屏未布局完成，`TIMED_OUT` 仅放行 `allowTimeout = true` 的必要延后任务，重型预热继续等待首屏；当 Benchmark 传入 `EXTRA_STARTUP_GATE_ENABLED = false` 时调用 `releaseWithoutGate()` 立即放行全部任务，仍照常记录布局与 `reportFullyDrawn` 里程碑供对照。
+- **异步服务就绪门闩**：`StartupServiceLatch` 基于 `CompletableDeferred<Unit>` 封装，支持 `await()` 纯挂起不阻塞线程、`complete()` 多协程同时唤醒、`completeExceptionally()` 异常传播给全部等待者，单等待协程取消不影响门闩本身。

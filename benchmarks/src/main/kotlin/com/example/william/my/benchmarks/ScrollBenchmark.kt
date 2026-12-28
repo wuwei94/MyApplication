@@ -11,6 +11,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
+private const val TARGET_PACKAGE_ARG = "androidx.benchmark.targetPackageName"
+
 /**
  * 列表滚动帧耗时基准测试
  *
@@ -22,11 +24,11 @@ import org.junit.runner.RunWith
  * ScrollBenchmark 衡量「页面真正流畅起来」（帧耗时 P50/P90/P95/P99）。两者共用同一套 compilation mode，
  * 在 PR 中同时给出即可定位「冷启动是否变慢」「滑动是否更卡」两类回归。
  *
- * 运行命令（需连接真机或已启动模拟器）：
- * ./gradlew :benchmarks:connectedCheck -Pandroid.testInstrumentationRunnerArguments.class=com.example.william.my.benchmarks.ScrollBenchmark
+ * 运行命令（需连接真机并开启 USB 调试）：
+ * ./gradlew :benchmarks:connectedBenchmarkReleaseAndroidTest -PenableFlutter=false -Pandroid.testInstrumentationRunnerArguments.class=com.example.william.my.benchmarks.ScrollBenchmark
  *
- * 生成可读报告：
- * ./tools/benchmark-report.py benchmarks/build/outputs/connected_check/.../benchmarkData.json
+ * 生成可读报告（默认递归扫描各模块 build/outputs 下的 benchmarkData.json）：
+ * ./tools/benchmark-report.py
  */
 @RunWith(AndroidJUnit4::class)
 class ScrollBenchmark {
@@ -42,7 +44,7 @@ class ScrollBenchmark {
 
     private fun scroll(compilationMode: CompilationMode) {
         benchmarkRule.measureRepeated(
-            packageName = "com.example.william.my.application",
+            packageName = targetPackageName(),
             metrics = listOf(FrameTimingMetric()),
             compilationMode = compilationMode,
             iterations = 5,
@@ -71,4 +73,13 @@ class ScrollBenchmark {
         const val SWIPE_TIMES = 8
         const val SWIPE_DURATION_MS = 8
     }
+}
+
+private fun targetPackageName(): String {
+    val pkg = InstrumentationRegistry.getArguments().getString(TARGET_PACKAGE_ARG)
+    check(!pkg.isNullOrBlank()) {
+        "缺少插桩参数 $TARGET_PACKAGE_ARG。请通过 ./gradlew :benchmarks:connectedBenchmarkReleaseAndroidTest 运行；" +
+            "若手动执行 am instrument，请追加 -e $TARGET_PACKAGE_ARG <被测包名>"
+    }
+    return pkg
 }

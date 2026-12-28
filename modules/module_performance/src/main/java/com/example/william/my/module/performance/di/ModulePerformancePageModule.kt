@@ -14,6 +14,8 @@ import com.example.william.my.module.performance.activity.IdleHandlerActivity
 import com.example.william.my.module.performance.activity.JankStatsActivity
 import com.example.william.my.module.performance.activity.LruCacheActivity
 import com.example.william.my.module.performance.activity.RecycledViewPoolActivity
+import com.example.william.my.module.performance.activity.StartupGateActivity
+import com.example.william.my.module.performance.activity.StartupMetricsActivity
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -82,6 +84,16 @@ object ModulePerformancePageModule {
     @IntoMap
     @StringKey(RouterPath.Performance.RecycledViewPool)
     fun provideRecycledViewPoolActivity(): Class<out Activity> = RecycledViewPoolActivity::class.java
+
+    @Provides
+    @IntoMap
+    @StringKey(RouterPath.Performance.StartupGate)
+    fun provideStartupGateActivity(): Class<out Activity> = StartupGateActivity::class.java
+
+    @Provides
+    @IntoMap
+    @StringKey(RouterPath.Performance.StartupMetrics)
+    fun provideStartupMetricsActivity(): Class<out Activity> = StartupMetricsActivity::class.java
 
     @Provides
     @IntoMap

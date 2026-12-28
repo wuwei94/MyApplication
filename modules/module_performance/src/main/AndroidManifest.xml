@@ -5,6 +5,8 @@
         <activity android:name=".PerformanceMainActivity" />
         <activity android:name=".activity.ContentProviderActivity" />
         <activity android:name=".activity.AppStartupActivity" />
+        <activity android:name=".activity.StartupGateActivity" />
+        <activity android:name=".activity.StartupMetricsActivity" />
         <activity android:name=".activity.AnchorTaskActivity" />
         <activity android:name=".activity.BaselineProfilesActivity" />
         <activity android:name=".activity.IdleHandlerActivity" />

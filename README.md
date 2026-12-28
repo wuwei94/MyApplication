@@ -152,7 +152,7 @@ MyApplication/
     │   ├── module_di           # 依赖注入（Hilt / Koin）
     │   ├── module_event        # 事件总线（EventBus / RxEventBus / LiveEventBus / FlowEventBus）
     │   ├── module_reactive     # 响应式编程（Flow / RxJava 操作符对照）
-    │   └── module_performance  # 性能优化（ContentProvider / App Startup / Baseline Profiles / JankStats+Tracing / IdleHandler / AsyncLayoutInflater / LruCache / DiffUtil / RecycledViewPool / ConcatAdapter）
+    │   └── module_performance  # 性能优化（ContentProvider / App Startup / 启动门控与双轨耗时统计 / Baseline Profiles / JankStats+Tracing / IdleHandler / AsyncLayoutInflater / LruCache / DiffUtil / RecycledViewPool / ConcatAdapter）
     │
     ├── [Kotlin & Jetpack]
     │   ├── module_kotlin       # Kotlin 语言特性（Coroutines / Flow）
@@ -460,6 +460,9 @@ Kotlin Flow 与 RxJava 操作符对照演示，两组页面分组一一对应，
 - **RecycledViewPool**：RecyclerView 跨列表/Tab 共享视图池复用
 - **DiffUtil**：列表差量计算与 Payload 细粒度局部刷新
 - **JankStats + Tracing**：JankStats 运行时卡顿采集、PerformanceMetricsState UI 状态归因、自定义 trace section，可在 System Trace / Perfetto 中对齐查看
+- **AnchorTask**：多线程并发 DAG 任务编排、入度依赖流转与 CountDownLatch 锚点卡点等待
+- **启动门控（StartupGate）**：首屏 Layout-Ready（doOnNextLayout + post + STARTED）与 5s 超时竞速门控、allowTimeout 分级放行，以及基于 CompletableDeferred 的异步服务就绪门闩（路由 `/Performance/StartupGate`）
+- **启动耗时统计（StartupMetrics）**：手动轨 `App` 与 Hilt 轨 `AppHilt` 100% 对等接入 `basic_lib` 的 `StartupOrchestrator` 与 `StartupMetricsStore`（StateFlow SSOT），实时展示模块细分耗时、Layout-Ready 与 `reportFullyDrawn` 偏移，并配合 `:benchmarks` 做门控开/关 Macrobenchmark 对照（路由 `/Performance/StartupMetrics`）
 
 ### module_kotlin（Kotlin 语言特性）
 
