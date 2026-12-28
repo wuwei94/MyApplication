@@ -27,22 +27,26 @@ import com.example.william.my.basic.basic_repo.bean.ArticleDetailData
 import com.example.william.my.basic.basic_repo.sync.Synchronizer
 import com.example.william.my.core.retrofit.response.RetrofitResponse
 import io.reactivex.rxjava3.core.Single
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.rx3.asFlow
+import java.util.concurrent.CancellationException
 
 /**
  * 文章数据仓库默认实现（[ArticleRepository]），服务于 module_arch 架构模式。
  *
  * 遵循现代 Android 协程架构设计原则：挂起函数应保证主线程安全（Suspend functions should be main-safe）。
- * 底层数据源（Room DAO、Retrofit）已自行调度并在后台线程执行耗时与 I/O 操作，因此 Repository 层无需重复注入 CoroutineDispatcher 进行多余的上下文切换。
+ * 底层数据源（Room DAO、Retrofit）已自行调度并在后台线程执行耗时与 I/O 操作，挂起函数内保持主线程安全调用；
+ * liveData 与 flowOn 所需的流构建上下文统一由注入的 [ioDispatcher] 提供（非 Hilt 场景默认 Dispatchers.IO，测试可替换）。
  */
 class DefaultArticleRepository(
     private val articlesRemoteDataSource: ArticleRemoteDataSource,
     private val articlesLocalDataSource: ArticleLocalDataSource,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ArticleRepository {
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -83,14 +87,15 @@ class DefaultArticleRepository(
     // 3. LiveData 响应式数据流及互转 API
     // ─────────────────────────────────────────────────────────────────────────
     /**
-     * 官方 liveData 协程构建器：通过 liveData(Dispatchers.IO) { ... } 构建生命周期感知的 LiveData。
+     * 官方 liveData 协程构建器：通过 liveData(ioDispatcher) { ... } 构建生命周期感知的 LiveData。
      */
-    override fun getArticleLiveData(page: Int): LiveData<RetrofitResponse<ArticleData>> = liveData(Dispatchers.IO) {
+    override fun getArticleLiveData(page: Int): LiveData<RetrofitResponse<ArticleData>> = liveData(ioDispatcher) {
         emit(RetrofitResponse.loading())
         try {
             val response = articlesRemoteDataSource.getArticleSuspend(page)
             emit(response)
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             emit(RetrofitResponse.error(e.message ?: "网络请求失败"))
         }
     }
@@ -120,8 +125,9 @@ class DefaultArticleRepository(
         val response = articlesRemoteDataSource.getArticleSuspend(page)
         emit(response)
     }.catch { e ->
+        if (e is CancellationException) throw e
         emit(RetrofitResponse.error(e.message ?: "网络请求失败"))
-    }.flowOn(Dispatchers.IO)
+    }.flowOn(ioDispatcher)
 
     /**
      * RxJava 转 Flow：将 Single 转换为 Kotlin 响应式 Flow (asFlow)。
@@ -158,6 +164,7 @@ class DefaultArticleRepository(
             try {
                 updateArticlesFromRemoteDataSource(page)
             } catch (ex: Exception) {
+                if (ex is CancellationException) throw ex
                 return NetworkResult.Error(ex)
             }
         } else {
@@ -169,6 +176,7 @@ class DefaultArticleRepository(
             try {
                 updateArticlesFromRemoteDataSource(page)
             } catch (ex: Exception) {
+                if (ex is CancellationException) throw ex
                 return NetworkResult.Error(ex)
             }
         }
@@ -180,15 +188,15 @@ class DefaultArticleRepository(
      * 从远端数据源拉取最新文章并同步至本地缓存。
      *
      * 同步策略：
-     * - 下拉刷新首页（page <= 0）：清空历史全量缓存，存入首页数据；
+     * - 首页刷新（page <= 0）：仅清理当前页缓存后写入首页数据，保留其他分页离线缓存；
      * - 加载更多页（page > 0）：利用 REPLACE 策略增量写入当前页数据，保留前序页历史缓存。
      */
     private suspend fun updateArticlesFromRemoteDataSource(page: Int) {
         val remoteArticles = articlesRemoteDataSource.getArticleResult(page)
         if (remoteArticles is NetworkResult.Success) {
-            // 下拉刷新首页（page <= 0）时清空历史全量缓存；加载更多页时使用 REPLACE 策略增量保存当前页数据
+            // 首页刷新仅删除当前页旧缓存再 Upsert，避免抹除其他分页的离线数据；加载更多页直接增量保存
             if (page <= 0) {
-                articlesLocalDataSource.deleteAllArticles()
+                articlesLocalDataSource.deleteArticlesByPage(page)
             }
             articlesLocalDataSource.saveArticles(remoteArticles.data)
         } else if (remoteArticles is NetworkResult.Error) {
@@ -208,7 +216,7 @@ class DefaultArticleRepository(
         when (remoteResult) {
             is NetworkResult.Success -> {
                 if (page <= 0) {
-                    articlesLocalDataSource.deleteAllArticles()
+                    articlesLocalDataSource.deleteArticlesByPage(page)
                 }
                 articlesLocalDataSource.saveArticles(remoteResult.data)
             }
@@ -217,6 +225,8 @@ class DefaultArticleRepository(
             }
             is NetworkResult.Loading -> Unit
         }
+    }.onFailure { e ->
+        if (e is CancellationException) throw e
     }
 
     override suspend fun insertLocalArticle(title: String) {
@@ -253,6 +263,11 @@ class DefaultArticleRepository(
         if (upsertArticles.isNotEmpty()) {
             articlesLocalDataSource.saveArticles(upsertArticles)
         }
+        // 删除放在 Upsert 之后执行，确保删除项即使携带 article 负载或同批次重复出现，最终本地状态也保持已删除
+        val deleteIds = changeList.filter { it.isDelete }.map { it.id }.distinct()
+        if (deleteIds.isNotEmpty()) {
+            articlesLocalDataSource.deleteArticlesByIds(deleteIds)
+        }
 
         // 5. 更新本地版本游标至本次拉取到的最高变更版本
         val latestVersion = changeList.maxOf { it.changeListVersion }
@@ -260,7 +275,10 @@ class DefaultArticleRepository(
             copy(articleVersion = maxOf(articleVersion, latestVersion))
         }
         true
-    }.getOrDefault(false)
+    }.getOrElse { e ->
+        if (e is CancellationException) throw e
+        false
+    }
 
     override fun simulateRemoteNewVersion(title: String) {
         articlesRemoteDataSource.simulateRemoteNewVersion(title)

@@ -101,3 +101,11 @@
 -dontwarn kotlinx.coroutines.**
 -keepnames class kotlinx.coroutines.internal.MainDispatcherFactory {}
 -keepnames class kotlinx.coroutines.CoroutineExceptionHandler {}
+
+# ------------------------------------------------------------------------------
+# 8. 路由 PageModule 反射调用保护
+# ------------------------------------------------------------------------------
+# 手动版 App 通过反射调用各 PageModule 的 @StringKey 方法汇总路由，须保留方法不被 R8 移除或内联
+-keepclassmembers class **.*PageModule {
+    @dagger.multibindings.StringKey <methods>;
+}

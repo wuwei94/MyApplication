@@ -116,6 +116,16 @@ class ArticleSyncTest {
             articlesFlow.value = cachedArticles.values.toList()
         }
 
+        override suspend fun deleteArticlesByIds(ids: List<String>) {
+            ids.forEach { cachedArticles.remove(it) }
+            articlesFlow.value = cachedArticles.values.toList()
+        }
+
+        override suspend fun deleteArticlesByPage(page: Int) {
+            cachedArticles.values.removeAll { it.page == page }
+            articlesFlow.value = cachedArticles.values.toList()
+        }
+
         override suspend fun deleteAllArticles() {
             cachedArticles.clear()
             articlesFlow.value = emptyList()

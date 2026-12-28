@@ -58,6 +58,16 @@ interface ArticleLocalDataSource {
     suspend fun saveArticles(articles: List<ArticleDetailData>)
 
     /**
+     * 按 id 批量删除本地文章。
+     */
+    suspend fun deleteArticlesByIds(ids: List<String>)
+
+    /**
+     * 删除指定页码的本地文章。
+     */
+    suspend fun deleteArticlesByPage(page: Int)
+
+    /**
      * 清空本地数据库中的所有文章。
      */
     suspend fun deleteAllArticles()
@@ -86,6 +96,16 @@ class ArticleLocalDataSourceImpl(
 
     override suspend fun saveArticles(articles: List<ArticleDetailData>) {
         articleDao.upsertArticles(articles.map { it.asEntity() })
+    }
+
+    override suspend fun deleteArticlesByIds(ids: List<String>) {
+        if (ids.isNotEmpty()) {
+            articleDao.deleteArticlesByIds(ids)
+        }
+    }
+
+    override suspend fun deleteArticlesByPage(page: Int) {
+        articleDao.deleteArticlesByPage(page)
     }
 
     override suspend fun deleteAllArticles() {

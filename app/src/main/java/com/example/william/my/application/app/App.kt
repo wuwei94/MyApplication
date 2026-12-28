@@ -1,7 +1,9 @@
 package com.example.william.my.application.app
 
 import com.blankj.utilcode.util.CrashUtils
+import com.example.william.my.application.di.AppPageRoutesProvider
 import com.example.william.my.basic.basic_lib.MyLibEventBusIndex
+import com.example.william.my.basic.basic_shared.navigator.AppPageRegistry
 import com.example.william.my.basic.basic_shared.utils.Utils
 import com.example.william.my.core.base.app.BaseApp
 import com.example.william.my.core.base.eventbus.EventBusHelper
@@ -22,6 +24,9 @@ class App : BaseApp() {
 
     override fun onCreate() {
         super.onCreate()
+
+        // 手动版 Application 不经 Hilt 组件注入，直接复用各 PageModule 声明的路由注册到全局注册表
+        AppPageRegistry.registerAll(AppPageRoutesProvider.collectRoutes())
 
         initCrash()
 

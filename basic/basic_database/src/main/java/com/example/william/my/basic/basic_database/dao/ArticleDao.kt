@@ -119,6 +119,14 @@ interface ArticleDao {
     fun deleteAllArticlesSync()
 
     /**
+     * 按 id 批量删除文章。
+     *
+     * @param ids 待删除的文章 id 列表。
+     */
+    @Query("DELETE FROM Articles WHERE id IN (:ids)")
+    suspend fun deleteArticlesByIds(ids: List<String>)
+
+    /**
      * 删除指定页码的文章
      *
      * @param page 页码
